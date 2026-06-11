@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Night Movie Photobooth — Momen Lab</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #1a0a05; color: #f0ebe0; font-family: Arial, sans-serif; overflow-x: hidden; }
+
+  /* ── Layout ── */
+  .screen { display: none; min-height: 100vh; flex-direction: column; align-items: center; justify-content: flex-start; padding: 24px 16px 40px; }
+  .screen.active { display: flex; }
+
+  /* ── Typography ── */
+  h1 { font-size: clamp(28px, 7vw, 48px); font-style: italic; color: #c0302a; font-family: Georgia, serif; letter-spacing: -0.5px; text-align: center; margin-bottom: 4px; }
+  h2 { font-size: clamp(18px, 4vw, 26px); font-weight: 700; color: #f0ebe0; text-align: center; margin-bottom: 6px; }
+  p.sub { font-size: clamp(13px, 3vw, 16px); color: #b0a898; text-align: center; margin-bottom: 20px; line-height: 1.5; }
+
+  /* ── Steps bar ── */
+  .steps { display: flex; gap: 8px; width: 100%; max-width: 400px; margin-bottom: 20px; }
+  .step { flex: 1; height: 4px; border-radius: 99px; background: #3a2a1a; }
+  .step.done { background: #c0302a; }
+  .step.active { background: #e87060; }
+
+  /* ── Buttons ── */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-family: Arial, sans-serif; font-size: clamp(15px, 3.5vw, 18px); font-weight: 700; padding: 14px 32px; border-radius: 10px; cursor: pointer; border: none; transition: transform .1s, background .12s; user-select: none; -webkit-tap-highlight-color: transparent; }
+  .btn:active { transform: scale(0.96); }
+  .btn-primary { background: #c0302a; color: #fff; }
+  .btn-primary:hover { background: #a02020; }
+  .btn-ghost { background: transparent; color: #b0a898; border: 1.5px solid #3a2a1a; }
+  .btn-ghost:hover { background: #2a1a0a; }
+  .btn-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 16px; width: 100%; }
+  .back-btn { background: none; border: none; color: #b0a898; font-size: 14px; cursor: pointer; padding: 0 0 12px; align-self: flex-start; }
+  .back-btn:hover { color: #f0ebe0; }
+  button:disabled { opacity: 0.4; pointer-events: none; }
+
+  /* ── Intro preview ── */
+  .intro-preview { border: 2px solid #3a2a1a; border-radius: 10px; overflow: hidden; margin-bottom: 24px; }
+
+  /* ── Camera ── */
+  .cam-wrap { position: relative; width: 100%; max-width: 400px; background: #111; border-radius: 12px; overflow: hidden; }
+  video { width: 100%; display: block; transform: scaleX(-1); }
+  .cam-overlay { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+  .flash-el { position: absolute; inset: 0; background: #fff; opacity: 0; z-index: 20; pointer-events: none; transition: opacity .08s; }
+  .countdown-el { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; font-size: 96px; font-weight: 900; color: #fff; z-index: 15; background: rgba(0,0,0,.5); font-family: Georgia, serif; }
+  .shot-dots { position: absolute; top: 12px; left: 0; right: 0; display: flex; justify-content: center; gap: 10px; z-index: 10; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; background: transparent; transition: background .2s; }
+  .dot.taken { background: #c0302a; border-color: #c0302a; }
+  .dot.current { background: #fff; }
+  .no-cam-msg { padding: 40px 24px; text-align: center; color: #7a6a5a; font-size: 15px; line-height: 1.7; background: #111; }
+  .no-cam-msg svg { width: 48px; height: 48px; stroke: #4a3a2a; fill: none; margin-bottom: 12px; }
+
+  /* ── Result ── */
+  .result-canvas-wrap { display: flex; justify-content: center; width: 100%; overflow-x: auto; }
+  #strip-canvas { border-radius: 6px; max-width: 100%; }
+
+  /* ── Decorative ── */
+  .logo-badge { background: #c0302a; color: #fff; font-weight: 700; font-size: clamp(13px,3vw,16px); padding: 6px 20px; border-radius: 20px; display: inline-block; margin-bottom: 6px; letter-spacing: .5px; }
+  .tagline { font-size: 12px; color: #7a6a5a; text-align: center; letter-spacing: 1px; }
+  .divider { width: 40px; height: 2px; background: #c0302a; border-radius: 99px; margin: 16px auto; }
+  .photo-count-label { font-size: 14px; color: #b0a898; text-align: center; margin-bottom: 12px; }
+  .stars { color: #1a3a8a; font-size: 22px; display: flex; gap: 16px; justify-content: center; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+
+<!-- ══════════════ SCREEN 1: INTRO ══════════════ -->
+<div class="screen active" id="s-intro">
+  <div class="stars">★ ★</div>
+  <h1>Night Movie</h1>
+  <div class="logo-badge">Momen Lab</div>
+  <div class="tagline">— Photo Box —</div>
+  <div class="divider"></div>
+  <p class="sub">Ambil 3 foto, dapatkan strip tiket bioskop<br>yang siap dicetak atau dibagikan!</p>
+  <canvas id="intro-canvas" class="intro-preview" width="220" height="460"></canvas>
+  <div class="btn-row">
+    <button class="btn btn-primary" id="btn-start">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+      Buka Kamera
+    </button>
+  </div>
+  <p style="font-size:12px;color:#4a3a2a;margin-top:20px;">Browser akan meminta izin akses kamera</p>
+</div>
+
+<!-- ══════════════ SCREEN 2: CAMERA ══════════════ -->
+<div class="screen" id="s-camera">
+  <div class="steps" id="steps-cam">
+    <div class="step done"></div><div class="step active"></div><div class="step"></div>
+  </div>
+  <button class="back-btn" id="back1">← Kembali</button>
+  <h2>Foto ke-<span id="shot-num">1</span> dari 3</h2>
+  <p class="sub" id="cam-status">Posisikan dirimu lalu tekan tombol kamera</p>
+
+  <div class="cam-wrap" id="cam-wrap">
+    <video id="video" autoplay playsinline muted></video>
+    <canvas class="cam-overlay" id="cam-overlay"></canvas>
+    <div class="shot-dots">
+      <div class="dot current" id="d0"></div>
+      <div class="dot" id="d1"></div>
+      <div class="dot" id="d2"></div>
+    </div>
+    <div class="countdown-el" id="countdown"></div>
+    <div class="flash-el" id="flash"></div>
+    <div class="no-cam-msg" id="no-cam-msg" style="display:none;">
+      <svg viewBox="0 0 24 24" stroke-width="1.5"><path d="M1 1l22 22M21 21H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3m3-3h6l2 3h4a2 2 0 0 1 2 2v9.34"/><circle cx="12" cy="13" r="4"/></svg>
+      <div>Izin kamera ditolak atau tidak tersedia.<br>Coba buka halaman ini di Chrome/Safari<br>dan izinkan akses kamera.</div>
+    </div>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn btn-primary" id="btn-shoot" disabled>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+      Ambil Foto
+    </button>
+  </div>
+</div>
+
+<!-- ══════════════ SCREEN 3: RESULT ══════════════ -->
+<div class="screen" id="s-result">
+  <div class="steps">
+    <div class="step done"></div><div class="step done"></div><div class="step done"></div>
+  </div>
+  <h2>Strip Fotomu Siap!</h2>
+  <p class="sub">Unduh lalu cetak atau bagikan ke media sosial</p>
+  <div class="result-canvas-wrap">
+    <canvas id="strip-canvas"></canvas>
+  </div>
+  <div class="btn-row">
+    <button class="btn btn-ghost" id="btn-dl">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      Unduh PNG
+    </button>
+    <button class="btn btn-primary" id="btn-again">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.5"/></svg>
+      Mulai Lagi
+    </button>
+  </div>
+  <p style="font-size:12px;color:#4a3a2a;margin-top:16px;">Ukuran cetak ideal: 2×6 inci (foto strip)</p>
+</div>
+
+<script>
+const SHOTS = 3;
+let photos = [];
+let mediaStream = null;
+let currentShot = 0;
+
+// ── helpers ──
+function show(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  window.scrollTo(0, 0);
+}
+function stopCam() {
+  if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
+}
+
+// ── draw frame helpers ──
+function drawStar(ctx, cx, cy, r) {
+  ctx.beginPath();
+  for (let i = 0; i < 5; i++) {
+    const a = Math.PI / 2 - i * 2 * Math.PI / 5;
+    const a2 = a - Math.PI / 5;
+    i === 0 ? ctx.moveTo(cx + r * Math.cos(a), cy - r * Math.sin(a))
+            : ctx.lineTo(cx + r * Math.cos(a), cy - r * Math.sin(a));
+    ctx.lineTo(cx + r * 0.42 * Math.cos(a2), cy - r * 0.42 * Math.sin(a2));
+  }
+  ctx.closePath(); ctx.fill();
+}
+
+function drawBarcode(ctx, x, y, w, h) {
+  const bars = 34;
+  for (let i = 0; i < bars; i++) {
+    const bw = i % 3 === 2 ? 3 : 2;
+    const bx = x + (w / bars) * i;
+    ctx.fillRect(bx, y, bw, h);
+  }
+}
+
+function drawTicketStrip(ctx, W, H, seatNum, photoList) {
+  const BG = '#e8e2d0', DARK = '#2a1408', RED = '#9a1a14', BLUE = '#1a2a7a';
+
+  // background
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, W, H);
+
+  // outer border
+  ctx.strokeStyle = DARK; ctx.lineWidth = 3;
+  ctx.strokeRect(4, 4, W - 8, H - 8);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(9, 9, W - 18, H - 18);
+
+  // header
+  const hdrH = H * 0.125;
+  ctx.font = `bold italic ${Math.floor(W * 0.12)}px Georgia, serif`;
+  ctx.fillStyle = RED; ctx.textAlign = 'center';
+  ctx.fillText('Night Movie', W / 2, hdrH * 0.68);
+
+  ctx.strokeStyle = DARK; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(W * 0.06, hdrH * 0.80); ctx.lineTo(W * 0.94, hdrH * 0.80); ctx.stroke();
+
+  // ticket info row
+  ctx.fillStyle = DARK; ctx.font = `bold ${Math.floor(W * 0.055)}px Arial, sans-serif`;
+  ctx.textAlign = 'left';
+  ctx.fillText('Sunday, July 23', W * 0.07, hdrH * 0.96);
+  ctx.fillText('7:05 PM', W * 0.07, hdrH * 1.08);
+  ctx.textAlign = 'right';
+  ctx.fillText('Seat 6', W * 0.93, hdrH * 0.96);
+  ctx.fillText('Row 2', W * 0.93, hdrH * 1.08);
+
+  // seat number big
+  ctx.fillStyle = RED; ctx.font = `bold ${Math.floor(W * 0.20)}px Arial, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.fillText(String(seatNum), W / 2, hdrH * 1.13);
+
+  ctx.strokeStyle = DARK; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(W * 0.06, hdrH * 1.18); ctx.lineTo(W * 0.94, hdrH * 1.18); ctx.stroke();
+
+  // photos
+  const topY = hdrH * 1.24;
+  const footH = H * 0.13;
+  const totalPhotoArea = H - topY - footH;
+  const gap = H * 0.012;
+  const photoH = (totalPhotoArea - gap * 2) / 3;
+  const photoW = W * 0.86;
+  const photoX = (W - photoW) / 2;
+
+  for (let i = 0; i < 3; i++) {
+    const py = topY + i * (photoH + gap);
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(photoX, py, photoW, photoH, 8);
+    ctx.clip();
+    if (photoList && photoList[i]) {
+      const ph = photoList[i];
+      const scale = Math.max(photoW / ph.width, photoH / ph.height);
+      const sw = ph.width * scale, sh = ph.height * scale;
+      ctx.drawImage(ph, photoX + (photoW - sw) / 2, py + (photoH - sh) / 2, sw, sh);
+    } else {
+      ctx.fillStyle = '#c0d0e0'; ctx.fillRect(photoX, py, photoW, photoH);
+    }
+    ctx.restore();
+    ctx.strokeStyle = DARK; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.roundRect(photoX, py, photoW, photoH, 8); ctx.stroke();
+  }
+
+  // footer
+  const footY = H - footH + H * 0.005;
+  ctx.strokeStyle = DARK; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(W * 0.06, footY); ctx.lineTo(W * 0.94, footY); ctx.stroke();
+
+  // pill badge
+  const pW = W * 0.44, pH = H * 0.044, pX = (W - pW) / 2, pY = footY + H * 0.008;
+  ctx.fillStyle = RED;
+  ctx.beginPath(); ctx.roundRect(pX, pY, pW, pH, 5); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.floor(W * 0.064)}px Arial`; ctx.textAlign = 'center';
+  ctx.fillText('Momen Lab', W / 2, pY + pH * 0.75);
+
+  ctx.fillStyle = DARK; ctx.font = `${Math.floor(W * 0.052)}px Arial`;
+  ctx.fillText('— Photo Box —', W / 2, pY + pH + H * 0.026);
+
+  // stars
+  ctx.fillStyle = BLUE;
+  drawStar(ctx, W * 0.12, footY + H * 0.042, W * 0.042);
+  drawStar(ctx, W * 0.88, footY + H * 0.042, W * 0.042);
+
+  // barcode
+  const bcY = H - H * 0.044, bcH = H * 0.03;
+  ctx.fillStyle = DARK;
+  drawBarcode(ctx, W * 0.06, bcY, W * 0.88, bcH);
+}
+
+// ── Intro preview ──
+function drawIntroPreview() {
+  const c = document.getElementById('intro-canvas');
+  const W = 220, H = 460; c.width = W; c.height = H;
+  drawTicketStrip(c.getContext('2d'), W, H, 13, null);
+}
+
+// ── Camera overlay ──
+function drawCamOverlay() {
+  const wrap = document.getElementById('cam-wrap');
+  const oc = document.getElementById('cam-overlay');
+  const W = wrap.offsetWidth, H = wrap.offsetHeight || Math.round(W * 1.35);
+  oc.width = W; oc.height = H;
+  oc.style.width = '100%'; oc.style.height = '100%';
+  const ctx = oc.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+  const hdrH = H * 0.125;
+  ctx.fillStyle = 'rgba(192,48,40,0.92)';
+  ctx.font = `bold italic ${Math.floor(W * 0.1)}px Georgia, serif`;
+  ctx.textAlign = 'center';
+  ctx.fillText('Night Movie', W / 2, hdrH * 0.75);
+  const photoH = (H * 0.70) / 3, photoW = W * 0.88, photoX = (W - photoW) / 2;
+  const topY = hdrH * 1.2, gap = H * 0.012;
+  for (let i = 0; i < 3; i++) {
+    const py = topY + i * (photoH + gap);
+    if (i < currentShot) {
+      ctx.fillStyle = 'rgba(192,48,40,0.25)';
+      ctx.beginPath(); ctx.roundRect(photoX, py, photoW, photoH, 6); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.6)';
+      ctx.font = `bold ${Math.floor(W * 0.065)}px Arial`;
+      ctx.textAlign = 'center';
+      ctx.fillText('Foto ' + (i + 1) + ' siap', W / 2, py + photoH * 0.58);
+    } else if (i === currentShot) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 2;
+      ctx.setLineDash([8, 5]);
+      ctx.beginPath(); ctx.roundRect(photoX, py, photoW, photoH, 6); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+}
+
+function updateDots() {
+  for (let i = 0; i < 3; i++) {
+    const d = document.getElementById('d' + i);
+    d.className = 'dot' + (i < currentShot ? ' taken' : i === currentShot ? ' current' : '');
+  }
+  document.getElementById('shot-num').textContent = currentShot + 1;
+}
+
+// ── Start camera ──
+async function startCamera() {
+  const video = document.getElementById('video');
+  const noMsg = document.getElementById('no-cam-msg');
+  const btn = document.getElementById('btn-shoot');
+  try {
+    mediaStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } },
+      audio: false
+    });
+    video.srcObject = mediaStream;
+    await new Promise(r => video.onloadedmetadata = r);
+    noMsg.style.display = 'none';
+    video.style.display = 'block';
+    btn.disabled = false;
+    setTimeout(drawCamOverlay, 120);
+  } catch (e) {
+    video.style.display = 'none';
+    noMsg.style.display = 'flex';
+    noMsg.style.flexDirection = 'column';
+    noMsg.style.alignItems = 'center';
+    noMsg.style.justifyContent = 'center';
+    noMsg.style.minHeight = '260px';
+    btn.disabled = true;
+  }
+}
+
+// ── Capture ──
+function capturePhoto() {
+  const video = document.getElementById('video');
+  const snap = document.createElement('canvas');
+  const W = video.videoWidth || 640, H = video.videoHeight || 480;
+  snap.width = W; snap.height = H;
+  const ctx = snap.getContext('2d');
+  ctx.save(); ctx.scale(-1, 1); ctx.drawImage(video, -W, 0, W, H); ctx.restore();
+  photos.push(snap);
+  currentShot++;
+  updateDots();
+  drawCamOverlay();
+  if (currentShot < SHOTS) {
+    document.getElementById('cam-status').textContent = `Foto ${currentShot} diambil! Siap foto ke-${currentShot + 1}?`;
+    document.getElementById('btn-shoot').disabled = false;
+  } else {
+    document.getElementById('cam-status').textContent = 'Semua foto diambil! Memproses...';
+    stopCam();
+    setTimeout(renderStrip, 400);
+  }
+}
+
+// ── Shoot with countdown ──
+document.getElementById('btn-shoot').addEventListener('click', () => {
+  const btn = document.getElementById('btn-shoot');
+  const cd = document.getElementById('countdown');
+  const fl = document.getElementById('flash');
+  btn.disabled = true;
+  document.getElementById('cam-status').textContent = 'Bersiap...';
+  let n = 3;
+  cd.style.display = 'flex'; cd.textContent = n;
+  const iv = setInterval(() => {
+    n--;
+    if (n > 0) { cd.textContent = n; }
+    else {
+      clearInterval(iv);
+      cd.style.display = 'none';
+      fl.style.opacity = '1';
+      setTimeout(() => { fl.style.opacity = '0'; }, 160);
+      setTimeout(capturePhoto, 100);
+    }
+  }, 1000);
+});
+
+// ── Render final strip ──
+function renderStrip() {
+  const c = document.getElementById('strip-canvas');
+  const SCALE = 3;
+  const SW = 300 * SCALE, SH = Math.round(300 * 2.08) * SCALE;
+  c.width = SW * 2; c.height = SH;
+  const dw = Math.min(300, window.innerWidth - 32);
+  c.style.width = (dw * 2) + 'px';
+  c.style.height = 'auto';
+  const ctx = c.getContext('2d');
+  ctx.save(); ctx.translate(0, 0);
+  drawTicketStrip(ctx, SW, SH, 13, photos);
+  ctx.restore();
+  ctx.save();
+  // dashed separator
+  ctx.strokeStyle = '#4a3a2a'; ctx.lineWidth = 2; ctx.setLineDash([10, 7]);
+  ctx.beginPath(); ctx.moveTo(SW, 0); ctx.lineTo(SW, SH); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+  ctx.save(); ctx.translate(SW, 0);
+  drawTicketStrip(ctx, SW, SH, 12, photos);
+  ctx.restore();
+  show('s-result');
+}
+
+// ── Nav ──
+document.getElementById('btn-start').addEventListener('click', () => {
+  currentShot = 0; photos = [];
+  updateDots();
+  show('s-camera');
+  startCamera();
+});
+
+document.getElementById('back1').addEventListener('click', () => {
+  stopCam(); currentShot = 0; photos = [];
+  show('s-intro');
+});
+
+document.getElementById('back2') && document.getElementById('back2').addEventListener('click', () => {
+  photos = []; currentShot = 0;
+  show('s-camera');
+  startCamera();
+  updateDots();
+  setTimeout(drawCamOverlay, 150);
+});
+
+document.getElementById('btn-dl').addEventListener('click', () => {
+  const c = document.getElementById('strip-canvas');
+  const a = document.createElement('a');
+  a.download = 'NightMovie-PhotoStrip-MomenLab.png';
+  a.href = c.toDataURL('image/png');
+  a.click();
+});
+
+document.getElementById('btn-again').addEventListener('click', () => {
+  photos = []; currentShot = 0; stopCam();
+  drawIntroPreview();
+  show('s-intro');
+});
+
+// ── Init ──
+drawIntroPreview();
+</script>
+</body>
+</html>
